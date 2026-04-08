@@ -18,8 +18,10 @@ btleplug = {version = "0.11", optional = true}
 ciborium = {version = "0.2", optional = true}
 crc = {version = "3.2", optional = true}
 futures = {version = "0.3", optional = true}
+rumqttc = {version = "0.24", optional = true}
 serde = {version = "1", features = ["derive"], optional = true}
 serde_bytes = {version = "0.11", optional = true}
+serde_json = {version = "1", optional = true}
 serialport = {version = "4.5", optional = true}
 thiserror = "1.0"
 tokio = {version = "1.40", features = ["net"], optional = true}
@@ -29,6 +31,7 @@ uuid = {version = "1.10", optional = true}
 async = ["tokio", "async-trait"]
 default = [
   "transport-ble-async",
+  "transport-chirpstack-mqtt-async",
   "transport-serial",
   "transport-udp",
   "transport-udp-async",
@@ -36,6 +39,7 @@ default = [
 ]
 payload-cbor = ["serde", "serde_bytes", "ciborium"]
 transport-ble-async = ["uuid", "btleplug", "async", "futures"]
+transport-chirpstack-mqtt-async = ["async", "base64", "rumqttc", "serde_json", "tokio/time"]
 transport-serial = ["base64", "crc", "serialport"]
 transport-udp = []
 transport-udp-async = ["async", "tokio/net"]

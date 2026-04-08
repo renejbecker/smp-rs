@@ -16,6 +16,10 @@ pub mod udp;
 #[cfg(feature = "transport-ble-async")]
 pub mod ble;
 
+/// Chirpstack MQTT transport implementation
+#[cfg(feature = "transport-chirpstack-mqtt-async")]
+pub mod chirpstack_mqtt;
+
 pub mod error;
 
 pub mod smp;

@@ -11,9 +11,16 @@ Feel free to contribute additional message definitions.
 **Custom messages are fully supported by creating SmpFrames manually.
 You can even use a payload encoding other than CBOR.**
 
-A transport implementation for UDP, Serial and Bluetooth is provided.   
+A transport implementation for UDP, Serial, Bluetooth and Chirpstack MQTT is provided.   
 By default, all available transport features are enabled. If you don't need them all, disable default features
 and enable the needed one.
+
+## Feature Flags
+- `transport-serial`: SMP over serial framing
+- `transport-udp`: SMP over UDP (sync)
+- `transport-udp-async`: SMP over UDP (async)
+- `transport-ble-async`: SMP over BLE (async)
+- `transport-chirpstack-mqtt-async`: SMP over Chirpstack MQTT (async, Chirpstack v4 topic schema)
 
 ## Example
 Echo

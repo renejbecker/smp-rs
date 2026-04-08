@@ -14,6 +14,7 @@ use mcumgr_smp::{
     smp::SmpFrame,
     transport::{
         ble::BleTransport,
+        chirpstack_mqtt::ChirpstackMqttTransport,
         serial::SerialTransport,
         smp::{CborSmpTransport, CborSmpTransportAsync},
         udp::UdpTransportAsync,
@@ -31,6 +32,7 @@ pub enum Transport {
     Serial,
     Udp,
     Ble,
+    ChirpstackMqtt,
 }
 
 #[derive(Parser, Debug)]
@@ -62,6 +64,24 @@ struct Cli {
 
     #[arg(short, long, required_if_eq("transport", "ble"))]
     name: Option<String>,
+
+    #[arg(long, required_if_eq("transport", "chirpstack-mqtt"))]
+    mqtt_host: Option<String>,
+
+    #[arg(long, default_value_t = 1883)]
+    mqtt_port: u16,
+
+    #[arg(long)]
+    mqtt_username: Option<String>,
+
+    #[arg(long)]
+    mqtt_password: Option<String>,
+
+    #[arg(long, required_if_eq("transport", "chirpstack-mqtt"))]
+    app_id: Option<String>,
+
+    #[arg(long, required_if_eq("transport", "chirpstack-mqtt"))]
+    dev_eui: Option<String>,
 
     #[command(subcommand)]
     command: Commands,
@@ -189,6 +209,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 ),
             })
         }
+        Transport::ChirpstackMqtt => UsedTransport::AsyncTransport(CborSmpTransportAsync {
+            transport: Box::new(
+                ChirpstackMqttTransport::new(
+                    cli.mqtt_host.expect("mqtt_host required"),
+                    cli.mqtt_port,
+                    cli.app_id.expect("app_id required"),
+                    cli.dev_eui.expect("dev_eui required"),
+                    cli.mqtt_username,
+                    cli.mqtt_password,
+                    Duration::from_millis(cli.timeout_ms),
+                )
+                .await?,
+            ),
+        }),
     };
 
     match cli.command {
