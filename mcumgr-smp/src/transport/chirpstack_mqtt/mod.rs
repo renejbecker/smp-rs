@@ -66,6 +66,52 @@ fn parse_uplink_payload(payload: &[u8]) -> Result<Option<Vec<u8>>, Error> {
     Ok(Some(data))
 }
 
+fn json_to_u64(value: &serde_json::Value) -> Option<u64> {
+    match value {
+        serde_json::Value::Number(number) => number.as_u64(),
+        serde_json::Value::String(string) => string.parse::<u64>().ok(),
+        _ => None,
+    }
+}
+
+fn parse_log_error_payload(payload: &[u8]) -> Result<Option<Error>, Error> {
+    let obj: serde_json::Value = serde_json::from_slice(payload)?;
+
+    let code = match obj.get("code").and_then(serde_json::Value::as_str) {
+        Some(code) => code,
+        None => return Ok(None),
+    };
+
+    if code != "DOWNLINK_PAYLOAD_SIZE" {
+        return Ok(None);
+    }
+
+    let description = match obj.get("description").and_then(serde_json::Value::as_str) {
+        Some(description) => description,
+        None => return Ok(None),
+    };
+
+    let context = match obj.get("context").and_then(serde_json::Value::as_object) {
+        Some(context) => context,
+        None => return Ok(None),
+    };
+
+    let item_size = match context.get("item_size").and_then(json_to_u64) {
+        Some(item_size) => item_size,
+        None => return Ok(None),
+    };
+
+    let max_payload_size = match context.get("max_payload_size").and_then(json_to_u64) {
+        Some(max_payload_size) => max_payload_size,
+        None => return Ok(None),
+    };
+
+    Ok(Some(Error::MqttMessage(format!(
+        "Downlink too large: {}/{}B - {}",
+        item_size, max_payload_size, description
+    ))))
+}
+
 fn try_extract_complete_frame(buffer: &mut Vec<u8>) -> Option<Vec<u8>> {
     if buffer.len() < 8 {
         return None;
@@ -160,6 +206,13 @@ impl SmpTransportAsync for ChirpstackMqttTransport {
 
             match event {
                 Event::Incoming(Incoming::Publish(msg)) => {
+                    if msg.topic.ends_with("/event/log") {
+                        if let Some(error) = parse_log_error_payload(&msg.payload)? {
+                            return Err(error);
+                        }
+                        continue;
+                    }
+
                     if msg.topic != self.uplink_topic {
                         continue;
                     }
@@ -249,5 +302,58 @@ mod tests {
         let first = try_extract_complete_frame(&mut buffer).expect("first frame");
         assert_eq!(first, vec![0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x2a, 0x00, 0xf6]);
         assert_eq!(buffer, vec![0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x2b, 0x00, 0xf6]);
+    }
+
+    #[test]
+    fn json_to_u64_parses_number() {
+        let value = serde_json::json!(42);
+        assert_eq!(json_to_u64(&value), Some(42));
+    }
+
+    #[test]
+    fn json_to_u64_parses_string() {
+        let value = serde_json::json!("123");
+        assert_eq!(json_to_u64(&value), Some(123));
+    }
+
+    #[test]
+    fn parse_log_error_payload_returns_error_for_downlink_too_large() {
+        let payload = serde_json::json!({
+            "code": "DOWNLINK_PAYLOAD_SIZE",
+            "description": "Device queue-item discarded because it exceeds the max. payload size",
+            "context": {
+                "item_size": "581",
+                "max_payload_size": "242"
+            }
+        })
+        .to_string();
+
+        let result = parse_log_error_payload(payload.as_bytes()).expect("parse success");
+        assert!(result.is_some());
+
+        if let Error::MqttMessage(msg) = result.unwrap() {
+            assert_eq!(
+                msg,
+                "Downlink too large: 581/242B - Device queue-item discarded because it exceeds the max. payload size"
+            );
+        } else {
+            panic!("Expected MqttMessage error");
+        }
+    }
+
+    #[test]
+    fn parse_log_error_payload_ignores_unrelated_code() {
+        let payload = serde_json::json!({
+            "code": "SOME_OTHER_ERROR",
+            "description": "something else",
+            "context": {
+                "item_size": "581",
+                "max_payload_size": "242"
+            }
+        })
+        .to_string();
+
+        let result = parse_log_error_payload(payload.as_bytes()).expect("parse success");
+        assert!(result.is_none());
     }
 }
